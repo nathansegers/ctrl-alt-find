@@ -27,8 +27,8 @@ Standaard in `LAYOUT` (ar.js), per pagina via `layout`, of tijdelijk via de URL:
 
 | Param | Standaard | Betekenis |
 | --- | --- | --- |
-| `qrsize` | 0.10 | zijde van de QR zonder witrand (m) |
-| `qrx`, `qry` | 0.89, 0.06 | middelpunt QR vanaf linksonder banner (m) |
+| `qrsize` | auto | zijde van de QR zonder witrand (m); `auto` = Brother-sticker op 24 mm TZe (128 dots @ 180 dpi), berekend uit de URL-lengte: 15,7 mm voor GitHub-URL's, 14,0 mm voor `mct.ctrl-alt-find.ai-lab.dev` |
+| `qrx`, `qry` | 0.95, 0.04 | middelpunt QR vanaf linksonder banner (m) |
 | `logox`, `logoy` | 0.5, 1.82 | middelpunt Howest-logo (m) |
 | `codey` | logoy − 0.18 | hoogte van de codepanel (m) |
 | `fov` | 66 | horizontale FOV camera (graden) |

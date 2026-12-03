@@ -16,11 +16,21 @@ const JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
 // of via de URL (?qrsize=0.12&qrx=0.88&qry=0.05&logoy=1.8&codey=1.62&fov=66).
 export const LAYOUT = {
   w: 1.0, h: 2.0,                     // banner 1 m breed, 2 m hoog
-  qr: { size: 0.10, x: 0.89, y: 0.06 }, // QR-zijde zonder witrand + middelpunt
+  qr: { size: 'auto', x: 0.95, y: 0.04 }, // QR-zijde zonder witrand ('auto' = Brother-sticker) + middelpunt
   logo: { x: 0.5, y: 1.82 },          // middelpunt Howest-logo
   codeGap: 0.18,                      // code staat zoveel onder het logo
   fov: 66,                            // horizontale FOV (lange zijde) camera
 };
+
+// Zijde van een QR zoals ~/Dev/brother-labels hem print op 24 mm TZe:
+// 128 printpins @ 180 dpi, randloos, foutcorrectie M, geheel aantal dots per module.
+const QR_M_BYTES = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287];
+export function brotherQrSize(text, pins = 128, dpi = 180) {
+  const bytes = new TextEncoder().encode(text).length;
+  const v = QR_M_BYTES.findIndex((c) => c >= bytes) + 1 || QR_M_BYTES.length;
+  const n = 17 + 4 * v, scale = Math.max(1, Math.floor(pins / n));
+  return (n * scale / dpi) * 0.0254;
+}
 
 const params = new URLSearchParams(location.search);
 const num = (k, d) => { const v = parseFloat(params.get(k)); return Number.isFinite(v) ? v : d; };
@@ -298,6 +308,8 @@ export async function start(cfg) {
   L.logo = { ...LAYOUT.logo, ...(cfg.layout?.logo || {}) };
   L.logo.x = num('logox', L.logo.x); L.logo.y = num('logoy', L.logo.y);
   const codeY = num('codey', L.logo.y - L.codeGap);
+  const qrSizeFor = (text) => (L.qr.size === 'auto' ? brotherQrSize(text || location.origin + location.pathname) : L.qr.size);
+  const qrHere = qrSizeFor(location.origin + location.pathname);
   const FOV = num('fov', L.fov);
   const C = { a: '#ff3d8b', b: '#3ee6f5', c: '#8b6cff', ...(cfg.colors || {}) };
   for (const [k, v] of Object.entries(C)) document.documentElement.style.setProperty('--' + k, v);
@@ -371,7 +383,7 @@ export async function start(cfg) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(L.w, L.h), new THREE.MeshBasicMaterial({ map: t }));
     plane.position.set(L.w / 2, L.h / 2, -0.002); pv.add(plane);
-    const qr = new THREE.Mesh(new THREE.PlaneGeometry(L.qr.size, L.qr.size), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    const qr = new THREE.Mesh(new THREE.PlaneGeometry(qrHere, qrHere), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
     qr.position.set(L.qr.x, L.qr.y, 0); pv.add(qr);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 48), new THREE.MeshBasicMaterial({ color: '#150d2c' }));
     floor.rotation.x = -Math.PI / 2; floor.position.set(L.w / 2, -0.001, 0.4); pv.add(floor);
@@ -445,7 +457,7 @@ export async function start(cfg) {
     for (let y = 0; y <= L.h + 1e-6; y += 0.1) pts.push(new THREE.Vector3(0, y, 0.005), new THREE.Vector3(L.w, y, 0.005));
     const grid = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35 }));
     world.add(grid);
-    const s = L.qr.size / 2, q = [[-s, -s], [s, -s], [s, s], [-s, s], [-s, -s]].map(([a, b]) => new THREE.Vector3(L.qr.x + a, L.qr.y + b, 0.006));
+    const s = qrHere / 2, q = [[-s, -s], [s, -s], [s, s], [-s, s], [-s, -s]].map(([a, b]) => new THREE.Vector3(L.qr.x + a, L.qr.y + b, 0.006));
     world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(q), new THREE.LineBasicMaterial({ color: '#5dff9b' })));
     const lg = new THREE.Mesh(new THREE.RingGeometry(0.03, 0.04, 32), new THREE.MeshBasicMaterial({ color: '#ffc45d' }));
     lg.position.set(L.logo.x, L.logo.y, 0.006); world.add(lg);
@@ -491,7 +503,7 @@ export async function start(cfg) {
   addEventListener('resize', resize); resize();
 
   // ── tracking-toestand ──
-  const objPts = (() => { const s = L.qr.size / 2, { x, y } = L.qr; return [[x - s, y + s], [x + s, y + s], [x + s, y - s], [x - s, y - s]]; })();
+  const objPts = (size) => { const s = size / 2, { x, y } = L.qr; return [[x - s, y + s], [x + s, y + s], [x + s, y - s], [x - s, y - s]]; };
   const tgt = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), ok: false };
   const cur = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), ok: false };
   const lock = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), seen: -1e9, manual: false };
@@ -512,7 +524,7 @@ export async function start(cfg) {
       try { r = await tracker.detect(); } catch { /* frame overslaan */ }
       if (r && r.corners) {
         updateArProjection();
-        const H = homography(objPts, r.corners);
+        const H = homography(objPts(qrSizeFor(r.text)), r.corners);
         if (H) {
           poseFromH(H, K, _m);
           if (_m.elements[14] < -0.15 && _m.elements[14] > -12) {
