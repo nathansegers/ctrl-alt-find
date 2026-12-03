@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0718">
+<title>ctrl·alt·find</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="general/banner/ar.css">
+<style>
+html,body{overflow:auto}
+main{max-width:560px;margin:0 auto;padding:calc(40px + env(safe-area-inset-top,0px)) 16px 40px}
+small{font:500 11px/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--b)}
+h1{font:800 clamp(36px,10vw,56px)/.95 var(--display);letter-spacing:-.035em;margin:14px 0}
+p{color:var(--muted)}
+ul{list-style:none;padding:0;margin:28px 0;display:grid;gap:10px}
+.row{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:16px;background:var(--glass);border:1px solid var(--edge);color:var(--ink);text-decoration:none}
+.row b{font:800 22px/1 var(--display);min-width:3.2em}
+.row span{color:var(--muted);flex:1}
+.row i{font:500 11px/1 var(--mono);font-style:normal;color:var(--muted)}
+.row.on i{color:#5dff9b}
+.foot{display:flex;gap:16px;flex-wrap:wrap;font:500 12px/1 var(--mono)}
+.foot a,.foot button{color:var(--b);background:none;border:0;padding:0;font:inherit;cursor:pointer;text-decoration:underline}
+</style>
+</head>
+<body>
+<main>
+  <small>Howest · ctrl · alt · find</small>
+  <h1>Breng de banners tot leven</h1>
+  <p>Scan de QR-code op de voet van elke opleidingsbanner. Na de vijfde verschijnt er iets op de banner.</p>
+  <ul id="list"></ul>
+  <div class="foot"><a href="general/banner/qr.html">QR-codes printen</a><button id="reset">Voortgang op dit toestel wissen</button></div>
+</main>
+<script>
+const B = [['sem','SEM',''],['mct','MCT','Multimedia & Creatieve Technologie'],['ctai','CTAI','Creative Technologies & AI'],['iot','IOT',''],['wdd','WDD','']];
+const KEY = 'ctrl-alt-find:banners:v1';
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+function draw(){
+  const p = read();
+  document.getElementById('list').innerHTML = B.map(([id, s, n]) =>
+    `<li><div class="row${p[id] ? ' on' : ''}"><b>${s}</b><span>${n}</span><i>${p[id] ? 'gescand' : '—'}</i></div></li>`).join('');
+}
+document.getElementById('reset').onclick = () => { if (confirm('Voortgang op dit toestel wissen?')) { try { localStorage.removeItem(KEY); } catch {} draw(); } };
+draw();
+</script>
+</body>
+</html>

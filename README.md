@@ -1,0 +1,37 @@
+# ctrl · alt · find: banner-AR
+
+Web-AR voor de Howest-opleidingsbanners (SEM, MCT, CTAI, IOT, WDD). De QR-code op de voet
+(rechtsonder) opent de pagina én is het AR-anker: de pagina herkent de QR in het camerabeeld,
+berekent daaruit de positie van de banner (1 m × 2 m) en tekent de 3D-inhoud erop en errond.
+Werkt in de browser op iOS en Android, zonder app en zonder WebXR.
+
+Na de vijfde gescande opleiding verschijnt een verborgen code net onder het Howest-logo.
+Elke bannerpagina bevat één `fragment`; de code is de aaneenschakeling in de volgorde
+SEM · MCT · CTAI · IOT · WDD. De voortgang staat in `localStorage` van het toestel.
+
+## Structuur
+
+| Pad | Wat |
+| --- | --- |
+| `general/banner/<id>/` | bannerpagina met config (naam, kleuren, eilanden, codefragment) |
+| `general/banner/ar.js` | gedeelde engine: QR-tracking, pose, three.js-scène |
+| `general/banner/qr.html` | printbare QR-codes, basis-URL instelbaar |
+| `index.html` | overzicht van de voortgang op dit toestel |
+
+Paden zijn relatief, dus dezelfde bestanden werken op GitHub Pages en later op
+`mct.ctrl-alt-find.ai-lab.dev/general/banner/mct/`.
+
+## Maten afstellen
+
+Standaard in `LAYOUT` (ar.js), per pagina via `layout`, of tijdelijk via de URL:
+
+| Param | Standaard | Betekenis |
+| --- | --- | --- |
+| `qrsize` | 0.10 | zijde van de QR zonder witrand (m) |
+| `qrx`, `qry` | 0.89, 0.06 | middelpunt QR vanaf linksonder banner (m) |
+| `logox`, `logoy` | 0.5, 1.82 | middelpunt Howest-logo (m) |
+| `codey` | logoy − 0.18 | hoogte van de codepanel (m) |
+| `fov` | 66 | horizontale FOV camera (graden) |
+| `calib` | – | toont 10 cm-raster, QR-kader en logo-ankerpunt |
+| `preview` | – | start meteen de weergave zonder camera |
+| `reset` | – | wist de voortgang op dit toestel |

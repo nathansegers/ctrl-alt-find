@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banner-QR's</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+:root{--ink:#111;--muted:#555}
+body{margin:0;padding:24px;font:14px/1.5 "JetBrains Mono",monospace;color:var(--ink);background:#fff}
+h1{font:800 28px/1 "Bricolage Grotesque",sans-serif;margin:0 0 8px}
+.ctl{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:16px 0 24px}
+label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+input{font:inherit;padding:8px 10px;border:1px solid #bbb;border-radius:8px;min-width:min(520px,80vw)}
+input[type=number]{min-width:0;width:90px}
+.grid{display:flex;flex-wrap:wrap;gap:24px}
+figure{margin:0;display:grid;justify-items:center;gap:6px;break-inside:avoid}
+.qr{background:#fff;padding:var(--quiet)}
+.qr svg{display:block;width:var(--size);height:var(--size)}
+figcaption{font-size:11px;text-align:center;max-width:calc(var(--size) + 2*var(--quiet));word-break:break-all}
+figcaption b{font:800 18px/1.2 "Bricolage Grotesque",sans-serif;display:block}
+@media print{.ctl,.lead{display:none}body{padding:0}}
+</style>
+</head>
+<body>
+<h1>QR-codes voor de banners</h1>
+<p class="lead">Print op 100 %. De zijde zonder witrand moet gelijk zijn aan <code>qrsize</code> in de AR-pagina (standaard 10 cm). Plak de code rechtop op de voet, rechtsonder.</p>
+<div class="ctl">
+  <label>Basis-URL<input id="base"></label>
+  <label>Zijde (cm)<input id="size" type="number" step="0.5" value="10"></label>
+</div>
+<div class="grid" id="grid"></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+const IDS = ['sem','mct','ctai','iot','wdd'];
+const base = document.getElementById('base'), size = document.getElementById('size');
+base.value = new URLSearchParams(location.search).get('base') || new URL('./', location).href;
+function draw(){
+  const b = base.value.replace(/\/?$/, '/'), cm = parseFloat(size.value) || 10;
+  document.body.style.setProperty('--size', cm + 'cm');
+  document.body.style.setProperty('--quiet', (cm * 4 / 29) + 'cm');
+  document.getElementById('grid').innerHTML = IDS.map(id => {
+    const url = b + id + '/', q = qrcode(0, 'M'); q.addData(url); q.make();
+    return `<figure><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div><figcaption><b>${id.toUpperCase()}</b>${url}</figcaption></figure>`;
+  }).join('');
+}
+base.oninput = size.oninput = draw; draw();
+</script>
+</body>
+</html>
