@@ -3,7 +3,17 @@
 Web-AR voor de Howest-opleidingsbanners (SEM, MCT, CTAI, IOT, WDD). De QR-code op de voet
 (rechtsonder) opent de pagina én is het AR-anker: de pagina herkent de QR in het camerabeeld,
 berekent daaruit de positie van de banner (1 m × 2 m) en tekent de 3D-inhoud erop en errond.
-Werkt in de browser op iOS en Android, zonder app en zonder WebXR.
+De QR moet maar één keer gescand worden:
+
+- **Android (Chrome, WebXR `immersive-ar`):** de pagina leest de QR uit het camerabeeld
+  (`camera-access`), neemt 10 scans terwijl je hand licht beweegt en fit daaruit samen de positie
+  en draaiing van een rechtopstaande banner (zwaartekracht = verticaal). Daarna staat de banner vast
+  in de wereldruimte (XR-anker) en kun je vrij rondlopen. Zonder `camera-access` richt je een ring
+  op de voet van de banner en tik je om te plaatsen (`hit-test`).
+- **iPhone / zonder WebXR:** de QR wordt via de camera gescand en daarna vastgehouden met de
+  gyroscoop. Draaien wordt gevolgd, stappen niet.
+
+`?noxr` forceert de camera-modus, ook op Android.
 
 Na de vijfde gescande opleiding verschijnt een verborgen code net onder het Howest-logo.
 Elke bannerpagina bevat één `fragment`; de code is de aaneenschakeling in de volgorde

@@ -109,6 +109,18 @@ class QrTracker {
     this.last = r && !r.other ? r.corners : null;
     return r;
   }
+  // Eén ImageData (camerabeeld uit WebXR) scannen.
+  async detectImage(img) {
+    if (this.det) {
+      const codes = await this.det.detect(img);
+      return this.pick(codes.filter((c) => c.cornerPoints?.length === 4)
+        .map((c) => ({ corners: c.cornerPoints.map((p) => ({ x: p.x, y: p.y })), text: c.rawValue })));
+    }
+    const q = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+    if (!q) return null;
+    const L = q.location;
+    return this.pick([{ text: q.data, corners: [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner].map((p) => ({ x: p.x, y: p.y })) }]);
+  }
   scan(x, y, w, h, maxSide) {
     const v = this.video;
     x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
@@ -163,6 +175,79 @@ export function poseFromH(H, K, out) {
   _r3.crossVectors(_r1, _r2);
   out.makeBasis(_r1, _r2, _r3).setPosition(_t);
   return out.premultiply(FLIP);
+}
+
+// Pose banner → XR-wereld uit QR-hoeken (pixels, y omlaag) in het camerabeeld van één XRView.
+// vm = view.transform.matrix, pm = view.projectionMatrix (kolomgewijs, zoals WebXR ze geeft).
+const _vmx = new THREE.Matrix4();
+export function poseFromXrView(corners, w, h, vm, pm, obj, out) {
+  const norm = corners.map((c) => ({
+    x: ((2 * c.x / w - 1) + pm[8]) / pm[0],
+    y: -((1 - 2 * c.y / h) + pm[9]) / pm[5] }));
+  const H = homography(obj, norm);
+  if (!H) return null;
+  return poseFromH(H, { f: 1, cx: 0, cy: 0 }, out).premultiply(_vmx.fromArray(vm));
+}
+
+// Rechtopstaande QR (zwaartekracht = +y) samen fitten over meerdere XR-views.
+// Onbekenden: QR-middelpunt (x,y,z) en draaiing rond de verticale as. Gauss-Newton op de
+// herprojectiefout in pixels. samples: [{corners, w, h, vm, pm}], half = halve QR-zijde.
+export function fitUprightQr(samples, half, init) {
+  let best = null;
+  for (const da of [0, 0.5, -0.5, 1.2, -1.2, Math.PI]) {
+    const f = fitOnce(samples, half, [init[0], init[1], init[2], init[3] + da]);
+    if (!best || f.rms < best.rms) best = f;
+    if (best.rms < 3) break;
+  }
+  return best;
+}
+function fitOnce(samples, half, init) {
+  const loc = [[-half, half], [half, half], [half, -half], [-half, -half]];
+  const views = samples.map((sm) => ({ ...sm, inv: new THREE.Matrix4().fromArray(sm.vm).invert(), P: new THREE.Matrix4().fromArray(sm.pm) }));
+  const v = new THREE.Vector3();
+  const resid = (q) => {
+    const [x, y, z, a] = q, ca = Math.cos(a), sa = Math.sin(a), r = [];
+    for (const vw of views) for (let i = 0; i < 4; i++) {
+      const [dx, dy] = loc[i];
+      v.set(x + ca * dx, y + dy, z - sa * dx).applyMatrix4(vw.inv).applyMatrix4(vw.P);
+      r.push((v.x + 1) / 2 * vw.w - vw.corners[i].x, (1 - v.y) / 2 * vw.h - vw.corners[i].y);
+    }
+    return r;
+  };
+  const cost = (r) => r.reduce((s, x) => s + x * x, 0);
+  let q = init.slice(), r0 = resid(q), c0 = cost(r0), lam = 1e-3;
+  for (let it = 0; it < 40; it++) {            // Levenberg-Marquardt
+    const J = [0, 1, 2, 3].map((k) => {
+      const qq = q.slice(); qq[k] += 1e-5;
+      return resid(qq).map((ri, i) => (ri - r0[i]) / 1e-5);
+    });
+    const A = [0, 1, 2, 3].map((i) => [0, 1, 2, 3].map((j) => J[i].reduce((s, _, n) => s + J[i][n] * J[j][n], 0)));
+    const g = [0, 1, 2, 3].map((i) => J[i].reduce((s, _, n) => s + J[i][n] * r0[n], 0));
+    let stepped = false;
+    for (let tries = 0; tries < 8 && !stepped; tries++) {
+      const Ad = A.map((row, i) => row.map((x, j) => (i === j ? x * (1 + lam) : x)));
+      const d = solve4(Ad, g.map((x) => -x));
+      if (!d) { lam *= 10; continue; }
+      const qn = q.map((x, i) => x + d[i]), rn = resid(qn), cn = cost(rn);
+      if (cn < c0) {
+        const small = Math.hypot(d[0], d[1], d[2]) < 1e-6 && Math.abs(d[3]) < 1e-6;
+        q = qn; r0 = rn; c0 = cn; lam = Math.max(lam / 5, 1e-7); stepped = true;
+        if (small) it = 99;
+      } else lam *= 10;
+    }
+    if (!stepped) break;
+  }
+  return { q, rms: Math.sqrt(c0 / r0.length) };
+}
+function solve4(A, b) {
+  A = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < 4; c++) {
+    let p = c; for (let r = c + 1; r < 4; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    if (Math.abs(A[c][c]) < 1e-15) return null;
+    for (let r = 0; r < 4; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 5; k++) A[r][k] -= f * A[c][k]; }
+  }
+  return A.map((r, i) => r[4] / r[i]);
 }
 
 // Toestelrichting als quaternion (zoals three's DeviceOrientationControls).
@@ -321,14 +406,16 @@ export async function start(cfg) {
   document.body.insertAdjacentHTML('beforeend', `
 <video id="cam" playsinline muted autoplay></video>
 <canvas id="gl"></canvas>
-<div class="hint" aria-hidden="true"><i></i><i></i><i></i><i></i><span>QR-code op de voet</span></div>
 <div class="hud">
+  <div class="hint" aria-hidden="true"><i></i><i></i><i></i><i></i><span>QR-code op de voet</span></div>
   <div class="top">
     <div class="brand"><small>ctrl · alt · find</small>${cfg.short}<span>${cfg.name || ''}</span></div>
     <div class="pill" id="status" data-s="idle" role="status" aria-live="polite">Voorbeeldweergave</div>
   </div>
   <div class="tools" id="tools" hidden>
+    <button class="btn ghost small" id="rescan" hidden>Opnieuw scannen</button>
     <button class="btn ghost small" id="place">Plaats zonder QR</button>
+    <button class="btn ghost small" id="stopxr" hidden>Stop AR</button>
   </div>
   <section class="card" id="card" hidden><button class="x" id="cardX" aria-label="Sluiten">×</button><div class="k" id="cardK"></div><h2 id="cardT"></h2><p id="cardP"></p></section>
   <div class="progress" id="progress"></div>
@@ -341,7 +428,7 @@ export async function start(cfg) {
     <button class="btn" id="go">Start AR</button>
     <button class="btn ghost" id="preview">Bekijk zonder camera</button>
   </div>
-  <div class="note" id="note">Ga ±1,5 m voor de banner staan en houd de QR-code op de voet (rechtsonder) in beeld.</div>
+  <div class="note" id="note">Houd je telefoon even op ±20 cm van de QR-code op de voet (rechtsonder). Eén keer scannen volstaat: daarna blijft de banner op zijn plaats en kun je achteruit stappen.</div>
 </div></div>`);
   const $ = (id) => document.getElementById(id);
   const statusEl = $('status');
@@ -359,12 +446,15 @@ export async function start(cfg) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.xr.enabled = true;
+  renderer.xr.setReferenceSpaceType('local');
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#ffffff', '#40305f', 2.2));
   const sun = new THREE.DirectionalLight('#ffffff', 2.4); sun.position.set(1, 3, 2); scene.add(sun);
 
   const arCam = new THREE.PerspectiveCamera(); arCam.matrixAutoUpdate = false;
   const pvCam = new THREE.PerspectiveCamera(38, 1, 0.02, 60);
+  const xrCam = new THREE.PerspectiveCamera(70, 1, 0.02, 60);
   const anchor = new THREE.Group(); anchor.matrixAutoUpdate = false; anchor.visible = false; scene.add(anchor);
   const world = new THREE.Group(); anchor.add(world);   // alle inhoud in bannerassen
 
@@ -517,9 +607,10 @@ export async function start(cfg) {
     return out;
   }
 
-  let tracker = null, lastOther = null;
+  let tracker = null, lastOther = null, scanning = true, locks = 0;
   async function trackLoop() {
     while (mode === 'ar') {
+      if (!scanning) { await new Promise((ok) => requestAnimationFrame(ok)); continue; }
       let r = null;
       try { r = await tracker.detect(); } catch { /* frame overslaan */ }
       if (r && r.corners) {
@@ -530,6 +621,7 @@ export async function start(cfg) {
           if (_m.elements[14] < -0.15 && _m.elements[14] > -12) {
             lock.m.copy(_m); lock.q.copy(qNow); lock.seen = performance.now(); lock.manual = false;
             if (!cur.ok) startIntro();
+            if (++locks >= 5) { scanning = false; $('rescan').hidden = false; }   // QR is maar één keer nodig
           }
         }
       } else if (r && r.other && r.other !== lastOther) {
@@ -565,14 +657,184 @@ export async function start(cfg) {
     anchor.matrix.identity(); setStatus('idle', 'Voorbeeldweergave · sleep om te draaien');
     startIntro();
   }
-  $('go').onclick = startAr;
+  let xrOK = false;
+  if (!params.has('noxr') && navigator.xr?.isSessionSupported) {
+    navigator.xr.isSessionSupported('immersive-ar').then((ok) => { xrOK = ok; }).catch(() => {});
+  }
+  $('go').onclick = async () => { await (xrOK ? startXr() : startAr()); syncClear(); };
+  $('rescan').onclick = () => {
+    if (mode === 'xr') { xr.samples = []; xr.scanning = true; xr.placing = false; reticle.visible = false; setStatus('search', 'Zoek de QR-code op de voet…'); }
+    else { scanning = true; locks = 0; setStatus('search', 'Zoek de QR-code op de voet…'); }
+    $('rescan').hidden = true;
+  };
+  $('stopxr').onclick = () => xr.session?.end();
   $('preview').onclick = startPreview;
-  $('place').onclick = () => {   // noodoplossing: banner 2 m voor je, rechtop
+  $('place').onclick = () => {
+    if (mode === 'xr') { xr.placing = true; xr.scanning = false; setStatus('search', 'Richt de ring op de voet van de banner en tik'); return; }
+    // noodoplossing zonder XR: banner 2 m voor je, rechtop
     lock.m.makeTranslation(-L.w / 2, -L.h * 0.45, -2.2); lock.q.copy(qNow); lock.manual = true; lock.seen = -1e9;
     cur.ok = false; startIntro();
   };
   $('cardX').onclick = () => { $('card').hidden = true; };
   if (params.has('preview')) startPreview();
+
+  // ── WebXR (Android/Chrome): QR één keer scannen, daarna vast in de wereld ──
+  const xr = { session: null, ref: null, scanning: false, placing: false, busy: false, n: 0, samples: [],
+    world: new THREE.Matrix4(), placed: false, anchor: null, wantAnchor: false, hitSource: null, lastHit: null,
+    viewPos: new THREE.Vector3(), binding: null, fb: null, px: null, fails: 0 };
+  const reticle = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.065, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: C.b }));
+  reticle.matrixAutoUpdate = false; reticle.visible = false; scene.add(reticle);
+  const _mx = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+
+  for (const el of [$('tools'), $('card'), $('progress')]) el.addEventListener('beforexrselect', (e) => e.preventDefault());
+
+  async function startXr() {
+    const note = $('note'); note.classList.remove('err');
+    let session;
+    try {
+      session = await navigator.xr.requestSession('immersive-ar', {
+        optionalFeatures: ['camera-access', 'hit-test', 'anchors', 'dom-overlay'],
+        domOverlay: { root: document.querySelector('.hud') } });
+    } catch (e) {
+      console.warn('WebXR niet gestart, terug naar camera-modus', e);
+      return startAr();
+    }
+    tracker = new QrTracker(null, cfg.id);
+    await tracker.init();
+    await renderer.xr.setSession(session);
+    Object.assign(xr, { session, ref: renderer.xr.getReferenceSpace(), samples: [], placed: false, anchor: null, binding: null });
+    mode = 'xr'; document.body.classList.add('ar', 'searching');
+    pv.visible = false; anchor.visible = false; $('intro').hidden = true;
+    $('tools').hidden = false; $('stopxr').hidden = false; $('rescan').hidden = true;
+    session.requestReferenceSpace('viewer')
+      .then((v) => session.requestHitTestSource?.({ space: v })).then((h) => { xr.hitSource = h || null; }).catch(() => {});
+    const feats = session.enabledFeatures;
+    const camOk = !feats || feats.includes('camera-access');
+    xr.scanning = camOk; xr.placing = !camOk;
+    setStatus('search', camOk ? 'Houd de QR-code op de voet in beeld…' : 'Geen QR-scan in deze browser · richt de ring op de voet en tik');
+    session.addEventListener('select', onXrSelect);
+    session.addEventListener('end', () => {
+      mode = 'intro'; xr.session = null; xr.hitSource = null; xr.anchor = null;
+      anchor.visible = false; reticle.visible = false; document.body.classList.remove('ar', 'searching');
+      $('intro').hidden = false; $('tools').hidden = true; introT = -1; syncClear();
+    });
+  }
+
+  // Camerabeeld van dit XR-frame als ImageData (bovenste rij eerst).
+  function grabCamera(view) {
+    const gl = renderer.getContext();
+    xr.binding ??= new XRWebGLBinding(xr.session, gl);
+    const tex = xr.binding.getCameraImage(view.camera);
+    if (!tex) return null;
+    const w = view.camera.width, h = view.camera.height, row = w * 4;
+    const prev = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    xr.fb ??= gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, xr.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (xr.px?.length !== w * h * 4) xr.px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, xr.px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, prev);
+    const img = new ImageData(w, h);
+    for (let y = 0; y < h; y++) img.data.set(xr.px.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+    return img;
+  }
+
+  function xrFrame(frame) {
+    const pose = frame.getViewerPose(xr.ref);
+    if (!pose) return;
+    const view = pose.views[0];
+    xr.viewPos.set(view.transform.position.x, view.transform.position.y, view.transform.position.z);
+
+    if (xr.placed) {                       // anker volgen (ARCore corrigeert drift)
+      if (xr.wantAnchor && frame.createAnchor) {
+        xr.wantAnchor = false;
+        const p = new THREE.Vector3(), q = new THREE.Quaternion(); xr.world.decompose(p, q, _s);
+        frame.createAnchor(new XRRigidTransform({ x: p.x, y: p.y, z: p.z }, { x: q.x, y: q.y, z: q.z, w: q.w }), xr.ref)
+          .then((a) => { xr.anchor?.delete?.(); xr.anchor = a; }).catch(() => {});
+      }
+      const ap = xr.anchor && frame.trackedAnchors?.has(xr.anchor) ? frame.getPose(xr.anchor.anchorSpace, xr.ref) : null;
+      if (ap) anchor.matrix.fromArray(ap.transform.matrix); else anchor.matrix.copy(xr.world);
+      anchor.visible = true;
+    }
+
+    if (xr.placing && xr.hitSource) {
+      const h = frame.getHitTestResults(xr.hitSource)[0];
+      xr.lastHit = h ? h.getPose(xr.ref) : null;
+      reticle.visible = !!xr.lastHit;
+      if (xr.lastHit) reticle.matrix.fromArray(xr.lastHit.transform.matrix);
+    } else reticle.visible = false;
+
+    if (xr.scanning && !xr.busy && view.camera && (xr.n++ % 3 === 0)) {
+      let img = null;
+      try { img = grabCamera(view); } catch (e) { console.warn(e); }
+      if (img) {
+        xr.busy = true;
+        const vm = Float32Array.from(view.transform.matrix), pm = Float32Array.from(view.projectionMatrix);
+        tracker.detectImage(img).then((r) => onXrDetect(r, img.width, img.height, vm, pm))
+          .catch(() => {}).finally(() => { xr.busy = false; });
+      }
+    }
+  }
+
+  function onXrDetect(r, w, h, vm, pm) {
+    if (!xr.scanning || !r) return;
+    if (r.other) { setStatus('search', `Dat is de QR van ${LABEL[r.other]} — zoek die van ${cfg.short}`); return; }
+    if (!poseFromXrView(r.corners, w, h, vm, pm, objPts(qrSizeFor(r.text)), _mx)) return;   // banner → wereld
+    const c = new THREE.Vector3(L.qr.x, L.qr.y, 0).applyMatrix4(_mx);
+    const n = new THREE.Vector3().setFromMatrixColumn(_mx, 2); n.y = 0;
+    if (n.lengthSq() < 0.25) return;       // QR te schuin bekeken (bijna plat)
+    n.normalize();
+    if (xr.samples.length && xr.samples[0].c.distanceTo(c) > 0.08) xr.samples = [];
+    xr.samples.push({ c, n, corners: r.corners, w, h, vm, pm, half: qrSizeFor(r.text) / 2 });
+    const need = 10;
+    setStatus('search', `QR gevonden · beweeg je telefoon heel licht (${Math.min(xr.samples.length, need)}/${need})`);
+    if (xr.samples.length >= need) {
+      // startwaarde: gemiddelde van de losse scans; daarna samen fitten (positie + draaiing rond y)
+      const cm = new THREE.Vector3(), nm = new THREE.Vector3();
+      for (const s of xr.samples) { cm.add(s.c); nm.add(s.n); }
+      cm.divideScalar(xr.samples.length); nm.normalize();
+      const fit = fitUprightQr(xr.samples, xr.samples[0].half, [cm.x, cm.y, cm.z, Math.atan2(nm.x, nm.z)]);
+      const ok = fit.rms < 3;
+      if (!ok && ++xr.fails < 3) { xr.samples = xr.samples.slice(5); return; }   // opnieuw proberen met verse scans
+      xr.fails = 0;
+      const c2 = ok ? new THREE.Vector3(fit.q[0], fit.q[1], fit.q[2]) : cm;
+      const n2 = ok ? new THREE.Vector3(Math.sin(fit.q[3]), 0, Math.cos(fit.q[3])) : nm;
+      placeBanner(c2, n2, true);
+    }
+  }
+
+  // Banner rechtop zetten (zwaartekracht = y) met de QR op punt c en voorkant n.
+  function placeBanner(c, n, fromQr) {
+    const z = n.clone(), x = new THREE.Vector3().crossVectors(UP, z).normalize();
+    const origin = c.clone().addScaledVector(x, -L.qr.x).addScaledVector(UP, fromQr ? -L.qr.y : 0);
+    xr.world.makeBasis(x, UP, z).setPosition(origin);
+    xr.anchor?.delete?.(); xr.anchor = null; xr.wantAnchor = true;
+    xr.placed = true; xr.scanning = false; xr.placing = false; xr.samples = [];
+    document.body.classList.remove('searching');
+    $('rescan').hidden = false;
+    setStatus('lock', fromQr ? 'Vastgezet in de ruimte · loop gerust rond' : 'Geplaatst · scan de QR voor meer precisie');
+    if (introT < 0) startIntro();
+  }
+
+  const _rm = new THREE.Matrix4();
+  function onXrSelect(e) {
+    if (xr.placing && xr.lastHit) {           // tik op de vloer bij de QR-sticker
+      const p = new THREE.Vector3(xr.lastHit.transform.position.x, xr.lastHit.transform.position.y, xr.lastHit.transform.position.z);
+      const n = xr.viewPos.clone().sub(p); n.y = 0;
+      if (n.lengthSq() < 1e-4) return;
+      placeBanner(p, n.normalize(), false);
+      return;
+    }
+    if (!anchor.visible) return;
+    const rp = e.frame.getPose(e.inputSource.targetRaySpace, xr.ref);
+    if (!rp) return;
+    _rm.fromArray(rp.transform.matrix);
+    ray.ray.origin.setFromMatrixPosition(_rm);
+    ray.ray.direction.set(0, 0, -1).transformDirection(_rm);
+    const hit = ray.intersectObjects(hits, false)[0];
+    if (hit) showCard(hit.object);
+  }
 
   // ── aanraken ──
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -590,19 +852,22 @@ export async function start(cfg) {
     ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, mode === 'ar' ? arCam : pvCam);
     const hit = ray.intersectObjects(hits, false)[0];
-    if (!hit) return;
-    const s = hit.object.userData.spec;
+    if (hit) showCard(hit.object);
+  });
+  function showCard(obj) {
+    const s = obj.userData.spec;
     $('cardK').textContent = s.sub || cfg.short; $('cardT').textContent = s.title; $('cardP').textContent = s.text || '';
     $('card').hidden = false;
-    hit.object.parent.userData.pop = 1;
-  });
+    obj.parent.userData.pop = 1;
+  }
   canvas.addEventListener('wheel', (e) => { if (mode === 'preview') orbit.dist = THREE.MathUtils.clamp(orbit.dist + e.deltaY * 0.003, 1.6, 7); }, { passive: true });
 
   // ── animatie ──
   const ease = (x) => 1 - Math.pow(1 - THREE.MathUtils.clamp(x, 0, 1), 3);
   const clock = new THREE.Clock();
-  renderer.setAnimationLoop(() => {
+  renderer.setAnimationLoop((time, xrFrameObj) => {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    if (mode === 'xr' && xrFrameObj) xrFrame(xrFrameObj);
 
     if (mode === 'ar') {
       updateArProjection();
@@ -614,9 +879,9 @@ export async function start(cfg) {
         else { const k = 1 - Math.exp(-dt * (fresh ? 14 : 30)); cur.pos.lerp(tgt.pos, k); cur.quat.slerp(tgt.quat, k); }
         anchor.matrix.compose(cur.pos, cur.quat, _s);
         anchor.visible = true; document.body.classList.remove('searching');
-        if (fresh) { lastOther = null; setStatus('lock', `${cfg.short}-banner gevonden`); }
-        else if (lock.manual) setStatus('hold', 'Handmatig geplaatst · richt op de QR om vast te zetten');
-        else if (now - lock.seen > 600) setStatus('hold', gyro ? 'Vastgehouden · richt opnieuw op de QR' : 'QR kwijt · richt opnieuw op de QR');
+        if (fresh && scanning) { lastOther = null; setStatus('lock', `${cfg.short}-banner gevonden · even stilhouden`); }
+        else if (lock.manual) setStatus('hold', 'Handmatig geplaatst · scan de QR om vast te zetten');
+        else if (!scanning) setStatus('lock', gyro ? 'Vastgezet · draai rond, maar blijf staan' : 'Vastgezet');
       }
     } else if (mode === 'preview') {
       placePv();
@@ -668,14 +933,13 @@ export async function start(cfg) {
       }
     }
 
-    renderer.render(scene, mode === 'ar' ? arCam : pvCam);
+    renderer.render(scene, mode === 'xr' ? xrCam : mode === 'ar' ? arCam : pvCam);
   });
 
   // achtergrond van de voorbeeldweergave
   scene.background = null;
   renderer.setClearColor('#0b0718', 1);
-  const syncClear = () => renderer.setClearAlpha(mode === 'ar' ? 0 : 1);
-  const _go = $('go').onclick; $('go').onclick = async () => { await _go(); syncClear(); };
+  const syncClear = () => renderer.setClearAlpha(mode === 'ar' || mode === 'xr' ? 0 : 1);
   syncClear();
   return { state };
 }
