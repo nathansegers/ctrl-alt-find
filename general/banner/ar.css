@@ -74,3 +74,5 @@ body.ar.searching .hint{display:block}
 .intro .note{margin-top:18px;font:500 11px/1.5 var(--mono);color:var(--muted)}
 .intro .err{color:#ffb3b3}
 :focus-visible{outline:2px solid var(--b);outline-offset:3px}
+
+.home { color:inherit; text-underline-offset:3px; padding:6px 0; }

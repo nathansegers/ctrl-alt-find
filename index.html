@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0718">
 <title>ctrl·alt·find</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="general/banner/vendor/fonts.css">
 <link rel="stylesheet" href="general/banner/ar.css">
 <style>
 html,body{overflow:auto}
@@ -28,7 +28,7 @@ ul{list-style:none;padding:0;margin:28px 0;display:grid;gap:10px}
   <small>Howest · ctrl · alt · find</small>
   <h1>Breng de banners tot leven</h1>
   <p>Scan de QR-code op de voet van elke opleidingsbanner. Na de vijfde verschijnt er iets op de banner.</p>
-  <ul id="list"></ul>
+  <ul id="banners"></ul>
   <div class="foot"><a href="general/banner/qr.html">QR-codes printen</a><button id="reset">Voortgang op dit toestel wissen</button></div>
 </main>
 <script>
@@ -37,7 +37,7 @@ const KEY = 'ctrl-alt-find:banners:v1';
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 function draw(){
   const p = read();
-  document.getElementById('list').innerHTML = B.map(([id, s, n]) =>
+  document.getElementById('banners').innerHTML = B.map(([id, s, n]) =>
     `<li><div class="row${p[id] ? ' on' : ''}"><b>${s}</b><span>${n}</span><i>${p[id] ? 'gescand' : '—'}</i></div></li>`).join('');
 }
 document.getElementById('reset').onclick = () => { if (confirm('Voortgang op dit toestel wissen?')) { try { localStorage.removeItem(KEY); } catch {} draw(); } };

@@ -30,8 +30,11 @@ De voortgang staat in `localStorage` van het toestel; `?reset` wist ze.
 | `general/banner/qr.html` | printbare QR-codes, basis-URL instelbaar |
 | `index.html` | overzicht van de voortgang op dit toestel |
 
-Paden zijn relatief, dus dezelfde bestanden werken op GitHub Pages en later op
-`mct.ctrl-alt-find.ai-lab.dev/general/banner/mct/`.
+| `general/banner/vendor/` | three.js 0.169.0, jsQR 1.4.0, qrcode-generator 1.4.4 (gelijk aan npm) en de fonts: geen externe requests |
+
+Live op **https://ctrl-alt-find.local.ai-lab.dev/general/banner/&lt;id&gt;/** (Kubernetes, AI Lab-cluster,
+campusnetwerk) als onderdeel van de bredere ctrl-alt-find-site. GitHub Pages was de eerste testomgeving.
+Alle paden zijn relatief (behalve de link "← Overzicht" naar `/#banners`).
 
 ## Maten afstellen
 
@@ -52,8 +55,9 @@ Standaard in `LAYOUT` (ar.js), per pagina via `layout`, of tijdelijk via de URL:
 
 - **Code** (`index.html`, `general/`): beheerd in de Claude-sessie van Nathan. Wijzigingen aan
   de AR-engine en de bannerpagina's gaan daar langs.
-- **Deployment** (naar `mct.ctrl-alt-find.ai-lab.dev`): door Codex. Zet deploymentbestanden
+- **Deployment** (naar `ctrl-alt-find.local.ai-lab.dev`, namespace `shared-app-ctrl-alt-find-*`): door Codex. Zet deploymentbestanden
   (Dockerfile, Helm/Kubernetes-manifests, CI) in een eigen map zoals `deploy/` of in
   `.github/workflows/`, en wijzig de broncode niet. De site is volledig statisch zonder buildstap:
-  serveer de repo-root zoals hij is. Alle paden zijn relatief, dus `/general/banner/<id>/` werkt
+  serveer `general/banner/` zoals hij is; de vendor-bestanden staan al in de repo, dus
+  vendoren tijdens de deploy is niet meer nodig. Alle paden zijn relatief, dus `/general/banner/<id>/` werkt
   op elk domein (let op de afsluitende `/`).

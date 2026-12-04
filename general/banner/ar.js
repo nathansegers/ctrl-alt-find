@@ -10,7 +10,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 export const ORDER = ['sem', 'mct', 'ctai', 'iot', 'wdd'];
 export const LABEL = { sem: 'SEM', mct: 'MCT', ctai: 'CTAI', iot: 'IOT', wdd: 'WDD' };
 const KEY = 'ctrl-alt-find:banners:v1';
-const JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+const JSQR = new URL('./vendor/jsQR.js', import.meta.url).href;
 
 // Gedeelde maten van de fysieke banners. Overschrijfbaar per pagina (cfg.layout)
 // of via de URL (?qrsize=0.12&qrx=0.88&qry=0.05&logoy=1.8&codey=1.62&fov=66).
@@ -414,7 +414,7 @@ export async function start(cfg) {
 <div class="hud">
   <div class="hint" aria-hidden="true"><i></i><i></i><i></i><i></i><span>QR-code op de voet</span></div>
   <div class="top">
-    <div class="brand"><small>ctrl · alt · find</small>${cfg.short}<span>${cfg.name || ''}</span></div>
+    <div class="brand"><small><a class="home" href="/#banners">← Overzicht</a></small>${cfg.short}<span>${cfg.name || ''}</span></div>
     <div class="pill" id="status" data-s="idle" role="status" aria-live="polite">Voorbeeldweergave</div>
   </div>
   <div class="tools" id="tools" hidden>
@@ -426,7 +426,7 @@ export async function start(cfg) {
   <div class="progress" id="progress"></div>
 </div>
 <div class="intro" id="intro"><div>
-  <small>Howest · ${cfg.short}</small>
+  <small><a class="home" href="/#banners">← Overzicht</a> · ${cfg.short}</small>
   <h1>${cfg.headline || cfg.name || cfg.short}</h1>
   <p>${cfg.intro || 'Richt je camera op de banner en zie hem tot leven komen.'}</p>
   <div class="row">
