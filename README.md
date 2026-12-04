@@ -42,6 +42,7 @@ Standaard in `LAYOUT` (ar.js), per pagina via `layout`, of tijdelijk via de URL:
 
 | Param | Standaard | Betekenis |
 | --- | --- | --- |
+| `laag` | alles | overlay: `alles` (tweeling op de banner + elementen rondom), `rondom` (echte banner zichtbaar, enkel de elementen ernaast), `uit` (niets). Ook via de knop *Overlay* in beeld; de keuze wordt onthouden. |
 | `qrsize` | auto | zijde van de QR zonder witrand (m); `auto` = Brother-sticker op 24 mm TZe (128 dots @ 180 dpi), berekend uit de URL-lengte: 15,7 mm voor GitHub-URL's, 14,0 mm voor `mct.ctrl-alt-find.ai-lab.dev` |
 | `qrx`, `qry` | 0.95, 0.04 | middelpunt QR vanaf linksonder banner (m) |
 | `logox`, `logoy` | 0.5, 1.82 | middelpunt Howest-logo (m) |
@@ -61,3 +62,7 @@ Standaard in `LAYOUT` (ar.js), per pagina via `layout`, of tijdelijk via de URL:
   serveer `general/banner/` zoals hij is; de vendor-bestanden staan al in de repo, dus
   vendoren tijdens de deploy is niet meer nodig. Alle paden zijn relatief, dus `/general/banner/<id>/` werkt
   op elk domein (let op de afsluitende `/`).
+
+## Interactieve elementen
+
+Elke banner heeft 6 tikbare eilanden (`islands` in `general/banner/<id>/index.html`, iconen in `general/banner/elements.js`). Elk icoon heeft een eigen tikanimatie; ontdekte eilanden krijgen een ✓ en tellen mee in *ontdekt x/6* (localStorage, gewist met `?reset`).

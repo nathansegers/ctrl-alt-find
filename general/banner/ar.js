@@ -5,7 +5,7 @@
 // Bannerassen (meter): oorsprong linksonder van de banner, x naar rechts,
 // y omhoog, z uit de banner naar de kijker toe.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { makeIsland, makeBursts } from './elements.js';
 
 export const ORDER = ['sem', 'mct', 'ctai', 'iot', 'wdd'];
 export const LABEL = { sem: 'SEM', mct: 'MCT', ctai: 'CTAI', iot: 'IOT', wdd: 'WDD' };
@@ -42,7 +42,15 @@ const num = (k, d) => { const v = parseFloat(params.get(k)); return Number.isFin
 
 export function loadProgress() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
 function saveProgress(p) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* privé-venster */ } }
-export function resetProgress() { saveProgress({}); }
+export function resetProgress() { saveProgress({}); try { localStorage.removeItem(FOUND_KEY); } catch { /* */ } }
+const FOUND_KEY = 'ctrl-alt-find:ontdekt:v1', LAYER_KEY = 'ctrl-alt-find:laag';
+function loadFound(id) { try { return new Set(JSON.parse(localStorage.getItem(FOUND_KEY))?.[id] || []); } catch { return new Set(); } }
+function saveFound(id, set) {
+  try { const all = JSON.parse(localStorage.getItem(FOUND_KEY)) || {}; all[id] = [...set]; localStorage.setItem(FOUND_KEY, JSON.stringify(all)); } catch { /* privé-venster */ }
+}
+// Overlaylagen: alles = digitale tweeling op de banner + elementen rondom; rondom = echte banner zichtbaar; uit = niets.
+const LAYERS = ['alles', 'rondom', 'uit'];
+const LAYER_TXT = { alles: 'Overlay: alles', rondom: 'Overlay: rondom', uit: 'Overlay: uit' };
 
 const loadScript = (src) => new Promise((ok, fail) => {
   const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.append(s);
@@ -82,7 +90,7 @@ class QrTracker {
   }
   // Welke banner hoort bij deze QR? null = onbekende QR (testcode) → toegelaten.
   bannerOf(text) {
-    const m = /\/banner\/([a-z]+)/i.exec(text || '');
+    const m = /\/banners?\/([a-z]+)/i.exec(text || '');
     return m && ORDER.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : null;
   }
   pick(list) {
@@ -268,20 +276,6 @@ function deviceQuat(e, out) {
 
 // ───────────────────────────── tekstjes op canvas ─────────────────────────────
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
-function labelTexture(text, sub, color) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 160;
-  const g = c.getContext('2d');
-  g.font = '800 58px "Bricolage Grotesque", system-ui, sans-serif';
-  const w = Math.min(500, Math.max(g.measureText(text).width + 64, 200));
-  const x = (512 - w) / 2;
-  rr(g, x, 14, w, 96, 48); g.fillStyle = 'rgba(16,10,34,.82)'; g.fill();
-  g.lineWidth = 4; g.strokeStyle = color; g.stroke();
-  g.fillStyle = '#f4efff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, 256, 64);
-  if (sub) { g.font = '500 26px "JetBrains Mono", monospace'; g.fillStyle = color; g.fillText(sub, 256, 138); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
 function glowTexture(color) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
   const g = c.getContext('2d'), grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -295,98 +289,6 @@ function barTexture(color) {
   grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(0.5, color); grd.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = grd; g.fillRect(0, 0, 4, 64);
   return new THREE.CanvasTexture(c);
-}
-
-// ───────────────────────────── iconen ─────────────────────────────
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.1, ...extra });
-const ICONS = {
-  phone(C) {
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(new RoundedBoxGeometry(0.075, 0.14, 0.012, 3, 0.01), mat('#16102a')));
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.064, 0.122), new THREE.MeshBasicMaterial({ color: C.b }));
-    scr.position.z = 0.0065; g.add(scr);
-    for (let i = 0; i < 4; i++) {
-      const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.046 - (i % 2) * 0.014, 0.012), new THREE.MeshBasicMaterial({ color: i ? '#ffffff' : C.a }));
-      bar.position.set(-(i % 2) * 0.007, 0.04 - i * 0.024, 0.007); g.add(bar);
-    }
-    g.userData.spin = 0.6; return g;
-  },
-  headset(C) {
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.075, 0.07, 4, 0.025), mat('#efeaff')));
-    const visor = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.06, 0.01, 3, 0.02), mat('#140d28', { metalness: 0.6, roughness: 0.15 }));
-    visor.position.z = 0.036; g.add(visor);
-    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.009, 8, 32, Math.PI), mat(C.c));
-    strap.rotation.x = Math.PI / 2; strap.rotation.z = Math.PI; strap.position.z = -0.03; g.add(strap);
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.CircleGeometry(0.014, 20), new THREE.MeshBasicMaterial({ color: C.b }));
-      eye.position.set(s * 0.032, 0, 0.0425); g.add(eye);
-    }
-    g.userData.spin = 0.5; return g;
-  },
-  brain(C) {
-    const g = new THREE.Group(), layers = [3, 4, 3], pts = [];
-    layers.forEach((n, l) => {
-      for (let i = 0; i < n; i++) {
-        const p = new THREE.Vector3((l - 1) * 0.06, (i - (n - 1) / 2) * 0.04, 0);
-        const s = new THREE.Mesh(new THREE.SphereGeometry(0.011, 16, 12), new THREE.MeshBasicMaterial({ color: l === 1 ? C.a : C.b }));
-        s.position.copy(p); g.add(s); pts.push({ p, l, s });
-      }
-    });
-    const seg = [];
-    for (const a of pts) for (const b of pts) if (b.l === a.l + 1) seg.push(a.p, b.p);
-    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45 })));
-    g.userData.nodes = pts.map((x) => x.s); g.userData.spin = 0.4; return g;
-  },
-  chip(C) {
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.08, 0.014, 2, 0.006), mat('#1b1433')));
-    const core = new THREE.Mesh(new THREE.PlaneGeometry(0.036, 0.036), new THREE.MeshBasicMaterial({ color: C.b }));
-    core.position.z = 0.0075; g.add(core);
-    const pin = new THREE.BoxGeometry(0.008, 0.02, 0.004), pm = mat('#d9d4ea', { metalness: 0.8, roughness: 0.3 });
-    for (let i = 0; i < 4; i++) for (let s = 0; s < 4; s++) {
-      const m = new THREE.Mesh(pin, pm), o = (i - 1.5) * 0.018;
-      if (s < 2) m.position.set(o, (s ? 1 : -1) * 0.048, 0); else { m.rotation.z = Math.PI / 2; m.position.set((s === 3 ? 1 : -1) * 0.048, o, 0); }
-      g.add(m);
-    }
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.064, 48), new THREE.MeshBasicMaterial({ color: C.b, transparent: true, side: THREE.DoubleSide }));
-    g.add(ring); g.userData.ring = ring; g.userData.spin = 0.3; return g;
-  },
-  knot(C) {
-    const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.TorusKnotGeometry(0.032, 0.011, 120, 12, 2, 3), new THREE.MeshNormalMaterial());
-    g.add(m); g.userData.spin = 1.1; return g;
-  },
-  play(C) {
-    const g = new THREE.Group();
-    const s = new THREE.Shape(); s.moveTo(-0.022, -0.03); s.lineTo(0.032, 0); s.lineTo(-0.022, 0.03); s.closePath();
-    const tri = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.014, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 2 }), mat(C.a));
-    tri.position.z = -0.007; g.add(tri);
-    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.006, 10, 48), mat('#efeaff')));
-    g.userData.spin = 0.5; return g;
-  },
-  spark(C) {
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.045), mat(C.b, { flatShading: true, emissive: C.c, emissiveIntensity: 0.4 })));
-    g.userData.spin = 0.8; return g;
-  },
-};
-
-function island(C, spec, i) {
-  const g = new THREE.Group();
-  const seed = (i + 1) * 9301;
-  const rock = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.13, 7, 1), mat('#3a2d5c', { flatShading: true, roughness: 0.9 }));
-  rock.rotation.x = Math.PI; rock.rotation.y = seed % 7; rock.position.y = -0.078; g.add(rock);
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.108, 0.026, 7), mat(C.c, { flatShading: true, roughness: 0.7 }));
-  top.rotation.y = rock.rotation.y; top.position.y = 0; g.add(top);
-  const icon = (ICONS[spec.icon] || ICONS.spark)(C);
-  icon.position.y = 0.1; g.add(icon);
-  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(spec.title, spec.sub, C.b), transparent: true, depthWrite: false }));
-  label.scale.set(0.3, 0.094, 1); label.position.y = 0.215; label.renderOrder = 5; g.add(label);
-  const hit = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
-  hit.position.y = 0.06; hit.userData.spec = spec; g.add(hit);
-  g.userData = { icon, hit, base: new THREE.Vector3(...spec.pos), phase: i * 1.7 };
-  return g;
 }
 
 // ───────────────────────────── hoofdprogramma ─────────────────────────────
@@ -421,6 +323,7 @@ export async function start(cfg) {
     <button class="btn ghost small" id="rescan" hidden>Opnieuw scannen</button>
     <button class="btn ghost small" id="place">Plaats zonder QR</button>
     <button class="btn ghost small" id="stopxr" hidden>Stop AR</button>
+    <button class="btn ghost small layer" id="layer" aria-label="Overlay wisselen"></button>
   </div>
   <section class="card" id="card" hidden><button class="x" id="cardX" aria-label="Sluiten">×</button><div class="k" id="cardK"></div><h2 id="cardT"></h2><p id="cardP"></p></section>
   <div class="progress" id="progress"></div>
@@ -442,7 +345,8 @@ export async function start(cfg) {
   // voortgangschips
   $('progress').innerHTML = ORDER.map((id) =>
     `<span class="chip${state.p[id] ? ' on' : ''}${id === cfg.id ? ' here' : ''}">${LABEL[id]}</span>`).join('') +
-    `<span class="count">${state.done.length}/${ORDER.length} gescand</span>`;
+    `<span class="count">${state.done.length}/${ORDER.length} gescand · <b id="foundN"></b></span>` +
+    `<span class="digit" id="digitBadge" hidden>cijfer ${cfg.digit ?? '?'}</span>`;
 
   try { await document.fonts.load('800 58px "Bricolage Grotesque"'); await document.fonts.load('500 26px "JetBrains Mono"'); } catch { /* fallback-font */ }
 
@@ -510,8 +414,14 @@ export async function start(cfg) {
   const dummy = new THREE.Object3D();
 
   // Eilanden
-  const islands = (cfg.islands || []).map((s, i) => { const g = island(C, s, i); world.add(g); return g; });
+  const found = loadFound(cfg.id);
+  const islands = (cfg.islands || []).map((s, i) => { const g = makeIsland(C, s, i, found.has(i)); world.add(g); return g; });
   const hits = islands.map((g) => g.userData.hit);
+  const bursts = makeBursts(C); world.add(bursts.mesh);
+  const around = new THREE.Group(); world.add(around);          // laag "rondom"
+  islands.forEach((g) => around.add(g)); around.add(bursts.mesh);
+  const updateFound = () => { $('foundN').textContent = `ontdekt ${found.size}/${islands.length}`; };
+  updateFound();
 
   // Paneel onder het Howest-logo: het cijfer van deze banner + (na 5 scans) de volgorde-hint
   const codeCanvas = document.createElement('canvas'); codeCanvas.width = 1024; codeCanvas.height = 560;
@@ -668,6 +578,7 @@ export async function start(cfg) {
   }
   function startPreview() {
     mode = 'preview'; $('intro').hidden = true; pv.visible = true; anchor.visible = true;
+    $('tools').hidden = false; $('place').hidden = true; $('rescan').hidden = true;
     anchor.matrix.identity(); setStatus('idle', 'Voorbeeldweergave · sleep om te draaien');
     startIntro();
   }
@@ -690,6 +601,17 @@ export async function start(cfg) {
     cur.ok = false; startIntro();
   };
   $('cardX').onclick = () => { $('card').hidden = true; };
+  let layer = params.get('laag');
+  if (!LAYERS.includes(layer)) { try { layer = localStorage.getItem(LAYER_KEY); } catch { /* */ } }
+  if (!LAYERS.includes(layer)) layer = 'alles';
+  function setLayer(l) {
+    layer = l; try { localStorage.setItem(LAYER_KEY, l); } catch { /* */ }
+    $('layer').textContent = LAYER_TXT[l]; $('layer').dataset.l = l;
+    $('digitBadge').hidden = l === 'alles';
+    if (l === 'uit') $('card').hidden = true;
+  }
+  setLayer(layer);
+  $('layer').onclick = () => setLayer(LAYERS[(LAYERS.indexOf(layer) + 1) % LAYERS.length]);
   if (params.has('preview')) startPreview();
 
   // ── WebXR (Android/Chrome): QR één keer scannen, daarna vast in de wereld ──
@@ -869,11 +791,18 @@ export async function start(cfg) {
     if (hit) showCard(hit.object);
   });
   function showCard(obj) {
-    const s = obj.userData.spec;
-    $('cardK').textContent = s.sub || cfg.short; $('cardT').textContent = s.title; $('cardP').textContent = s.text || '';
+    const s = obj.userData.spec, g = obj.parent, u = g.userData, i = obj.userData.index;
+    const fresh = !found.has(i);
+    found.add(i); saveFound(cfg.id, found); u.setFound(); updateFound();
+    u.pop = 1; u.tapped = clock.elapsedTime;
+    bursts.emit(_v.set(0, 0.1, 0).applyMatrix4(g.matrix), fresh ? 40 : 18);
+    const all = found.size === islands.length;
+    $('cardK').textContent = `${s.sub || cfg.short} · ${found.size}/${islands.length} ontdekt`;
+    $('cardT').textContent = s.title;
+    $('cardP').textContent = (s.text || '') + (all && fresh ? ` 🎉 Alles van ${cfg.short} ontdekt!` : '');
     $('card').hidden = false;
-    obj.parent.userData.pop = 1;
   }
+  const _v = new THREE.Vector3();
   canvas.addEventListener('wheel', (e) => { if (mode === 'preview') orbit.dist = THREE.MathUtils.clamp(orbit.dist + e.deltaY * 0.003, 1.6, 7); }, { passive: true });
 
   // ── animatie ──
@@ -919,20 +848,24 @@ export async function start(cfg) {
     }
     parts.instanceMatrix.needsUpdate = true;
 
+    bursts.update(dt);
     islands.forEach((g, i) => {
       const u = g.userData, k = ease((T - 0.9 - i * 0.18) / 0.9);
       g.position.set(u.base.x, u.base.y + Math.sin(t * 1.1 + u.phase) * 0.018, u.base.z * k);
       u.pop = Math.max(0, (u.pop || 0) - dt * 2.5);
       g.scale.setScalar(Math.max(1e-4, k * (1 + Math.sin(u.pop * Math.PI) * 0.18)));
       g.rotation.y = Math.sin(t * 0.4 + u.phase) * 0.25;
-      u.icon.rotation.y += dt * (u.icon.userData.spin || 0.5);
-      if (u.icon.userData.ring) { const r = (t * 0.7) % 1; u.icon.userData.ring.scale.setScalar(1 + r * 1.2); u.icon.userData.ring.material.opacity = 1 - r; }
-      if (u.icon.userData.nodes) u.icon.userData.nodes.forEach((n, j) => n.scale.setScalar(1 + 0.35 * Math.max(0, Math.sin(t * 4 - j * 0.7))));
+      u.icon.userData.update(dt, t, t - u.tapped);
+      u.glow.visible = !u.found;
+      if (!u.found) { const p = (t * 0.8 + u.phase) % 1; u.glow.scale.setScalar(0.5 + p * 0.7); u.glow.material.opacity = 0.9 * (1 - p); }
     });
-
+    // lagen
+    world.visible = layer !== 'uit';
+    const full = layer === 'alles';
+    frame.visible = full; parts.visible = full; if (!full) scan.visible = false;
     // codepaneel
     const cOn = ease((T - 1.4) / 0.6);
-    codePanel.visible = cOn > 0.001;
+    codePanel.visible = cOn > 0.001 && layer === 'alles';
     codePanel.scale.set(cOn, cOn, 1);
     halo.material.opacity = (state.complete ? 0.85 : 0.35) * (0.8 + 0.2 * Math.sin(t * 2.4));
     if (T > 1.6 && (state.complete ? reveal.settled.some((s) => !s) : false)) {

@@ -76,3 +76,9 @@ body.ar.searching .hint{display:block}
 :focus-visible{outline:2px solid var(--b);outline-offset:3px}
 
 .home { color:inherit; text-underline-offset:3px; padding:6px 0; }
+
+.count b{font-weight:500;color:var(--b)}
+.digit{font:700 11px/1 var(--mono);letter-spacing:.06em;padding:7px 10px;border-radius:99px;color:#0b0718;background:var(--a)}
+.btn.layer::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:0;background:var(--b);box-shadow:0 0 8px var(--b)}
+.btn.layer[data-l="rondom"]::before{background:transparent;border:2px solid var(--b);box-shadow:none;width:6px;height:6px}
+.btn.layer[data-l="uit"]::before{background:var(--muted);box-shadow:none}
