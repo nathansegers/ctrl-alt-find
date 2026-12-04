@@ -34,7 +34,7 @@ export function brotherQrSize(text, pins = 128, dpi = 180) {
 
 // Volgorde van de 5 cijfers (de hint na 5 scans), licht versleuteld zodat ze niet leesbaar
 // in de broncode staat. Aanmaken: btoa(['ctai','mct','iot','sem','wdd'].reverse().join(','))
-const ORDER_HINT = 'd2RkLHNlbSxpb3QsbWN0LGN0YWk=';
+const ORDER_HINT = 'aW90LG1jdCxjdGFpLHNlbSx3ZGQ=';
 export const codeOrder = () => atob(ORDER_HINT).split(',').reverse();
 
 const params = new URLSearchParams(location.search);
