@@ -15,9 +15,11 @@ De QR moet maar één keer gescand worden:
 
 `?noxr` forceert de camera-modus, ook op Android.
 
-Na de vijfde gescande opleiding verschijnt een verborgen code net onder het Howest-logo.
-Elke bannerpagina bevat één `fragment`; de code is de aaneenschakeling in de volgorde
-SEM · MCT · CTAI · IOT · WDD. De voortgang staat in `localStorage` van het toestel.
+Elke banner toont onder het Howest-logo één cijfer (`digit` in de bannerpagina). Na de vijfde
+gescande opleiding verschijnt daaronder de hint in welke volgorde de 5 cijfers moeten staan.
+Die volgorde staat licht versleuteld in `ORDER_HINT` in `general/banner/ar.js`; aanmaken in de
+browserconsole met `btoa(['ctai','mct','iot','sem','wdd'].reverse().join(','))`.
+De voortgang staat in `localStorage` van het toestel; `?reset` wist ze.
 
 ## Structuur
 
@@ -45,3 +47,13 @@ Standaard in `LAYOUT` (ar.js), per pagina via `layout`, of tijdelijk via de URL:
 | `calib` | – | toont 10 cm-raster, QR-kader en logo-ankerpunt |
 | `preview` | – | start meteen de weergave zonder camera |
 | `reset` | – | wist de voortgang op dit toestel |
+
+## Beheer
+
+- **Code** (`index.html`, `general/`): beheerd in de Claude-sessie van Nathan. Wijzigingen aan
+  de AR-engine en de bannerpagina's gaan daar langs.
+- **Deployment** (naar `mct.ctrl-alt-find.ai-lab.dev`): door Codex. Zet deploymentbestanden
+  (Dockerfile, Helm/Kubernetes-manifests, CI) in een eigen map zoals `deploy/` of in
+  `.github/workflows/`, en wijzig de broncode niet. De site is volledig statisch zonder buildstap:
+  serveer de repo-root zoals hij is. Alle paden zijn relatief, dus `/general/banner/<id>/` werkt
+  op elk domein (let op de afsluitende `/`).

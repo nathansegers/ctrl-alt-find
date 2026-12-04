@@ -18,7 +18,7 @@ export const LAYOUT = {
   w: 1.0, h: 2.0,                     // banner 1 m breed, 2 m hoog
   qr: { size: 'auto', x: 0.95, y: 0.04 }, // QR-zijde zonder witrand ('auto' = Brother-sticker) + middelpunt
   logo: { x: 0.5, y: 1.82 },          // middelpunt Howest-logo
-  codeGap: 0.18,                      // code staat zoveel onder het logo
+  codeGap: 0.26,                      // middelpunt cijfer-/hintpaneel zoveel onder het logo
   fov: 66,                            // horizontale FOV (lange zijde) camera
 };
 
@@ -31,6 +31,11 @@ export function brotherQrSize(text, pins = 128, dpi = 180) {
   const n = 17 + 4 * v, scale = Math.max(1, Math.floor(pins / n));
   return (n * scale / dpi) * 0.0254;
 }
+
+// Volgorde van de 5 cijfers (de hint na 5 scans), licht versleuteld zodat ze niet leesbaar
+// in de broncode staat. Aanmaken: btoa(['ctai','mct','iot','sem','wdd'].reverse().join(','))
+const ORDER_HINT = 'd2RkLHNlbSxpb3QsbWN0LGN0YWk=';
+export const codeOrder = () => atob(ORDER_HINT).split(',').reverse();
 
 const params = new URLSearchParams(location.search);
 const num = (k, d) => { const v = parseFloat(params.get(k)); return Number.isFinite(v) ? v : d; };
@@ -52,11 +57,11 @@ function registerVisit(cfg) {
   }
   const p = loadProgress();
   const first = !p[cfg.id];
-  p[cfg.id] = { f: cfg.fragment ?? '', t: p[cfg.id]?.t ?? Date.now() };
+  p[cfg.id] = { f: String(cfg.digit ?? cfg.fragment ?? ''), t: p[cfg.id]?.t ?? Date.now() };
   saveProgress(p);
   const done = ORDER.filter((id) => p[id]);
   const complete = done.length === ORDER.length;
-  return { p, first, done, complete, code: complete ? ORDER.map((id) => p[id].f).join('') : null };
+  return { p, first, done, complete };
 }
 
 // ───────────────────────────── QR-tracker ─────────────────────────────
@@ -508,37 +513,46 @@ export async function start(cfg) {
   const islands = (cfg.islands || []).map((s, i) => { const g = island(C, s, i); world.add(g); return g; });
   const hits = islands.map((g) => g.userData.hit);
 
-  // Codepaneel onder het Howest-logo
-  const codeCanvas = document.createElement('canvas'); codeCanvas.width = 1024; codeCanvas.height = 260;
+  // Paneel onder het Howest-logo: het cijfer van deze banner + (na 5 scans) de volgorde-hint
+  const codeCanvas = document.createElement('canvas'); codeCanvas.width = 1024; codeCanvas.height = 560;
   const codeTex = new THREE.CanvasTexture(codeCanvas); codeTex.colorSpace = THREE.SRGBColorSpace; codeTex.anisotropy = 4;
   const codePanel = new THREE.Group(); codePanel.position.set(L.logo.x, codeY, 0.03); world.add(codePanel);
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.42), new THREE.MeshBasicMaterial({ map: glowTexture(state.complete ? C.a : C.c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.62), new THREE.MeshBasicMaterial({ map: glowTexture(state.complete ? C.a : C.c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   halo.position.z = -0.005; codePanel.add(halo);
-  const codeMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.1675), new THREE.MeshBasicMaterial({ map: codeTex, transparent: true }));
+  const codeMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7 * 560 / 1024), new THREE.MeshBasicMaterial({ map: codeTex, transparent: true }));
   codeMesh.renderOrder = 4; codePanel.add(codeMesh);
   const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#@%&';
-  function drawCode(chars, settled) {
+  const myDigit = String(cfg.digit ?? cfg.fragment ?? '?');
+  const order = state.complete ? codeOrder().map((id) => LABEL[id] || id.toUpperCase()) : ORDER.map(() => '?');
+  function drawCode(digit, labels, settled) {
     const g = codeCanvas.getContext('2d');
-    g.clearRect(0, 0, 1024, 260);
-    rr(g, 6, 6, 1012, 248, 40); g.fillStyle = 'rgba(12,8,28,.9)'; g.fill();
+    g.clearRect(0, 0, 1024, 560);
     const grd = g.createLinearGradient(0, 0, 1024, 0); grd.addColorStop(0, C.a); grd.addColorStop(1, C.b);
-    g.lineWidth = 6; g.strokeStyle = grd; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '500 30px "JetBrains Mono", monospace'; g.fillStyle = state.complete ? C.b : '#bdb6d9';
-    g.fillText(state.complete ? 'VERBORGEN CODE · 5/5' : `VERBORGEN CODE · ${state.done.length}/${ORDER.length}`, 512, 52);
-    const n = chars.length, cw = Math.min(130, 880 / Math.max(n, 1));
-    g.font = `700 ${Math.round(cw * 0.82)}px "JetBrains Mono", monospace`;
-    chars.forEach((ch, i) => {
+    // bovenaan: het cijfer van deze banner
+    rr(g, 312, 6, 400, 250, 40); g.fillStyle = 'rgba(12,8,28,.92)'; g.fill(); g.lineWidth = 6; g.strokeStyle = grd; g.stroke();
+    g.font = '500 28px "JetBrains Mono", monospace'; g.fillStyle = C.b; g.fillText(`CIJFER · ${cfg.short}`, 512, 48);
+    g.font = '700 170px "JetBrains Mono", monospace'; g.fillStyle = '#ffffff'; g.fillText(digit, 512, 158);
+    // daaronder: de volgorde
+    rr(g, 6, 280, 1012, 274, 40); g.fillStyle = state.complete ? 'rgba(12,8,28,.92)' : 'rgba(12,8,28,.72)'; g.fill();
+    g.lineWidth = 5; g.strokeStyle = state.complete ? grd : 'rgba(255,255,255,.25)'; g.setLineDash(state.complete ? [] : [16, 12]); g.stroke(); g.setLineDash([]);
+    g.font = '500 28px "JetBrains Mono", monospace'; g.fillStyle = state.complete ? C.b : '#bdb6d9';
+    g.fillText(state.complete ? 'VOLGORDE VAN DE CIJFERS' : `VOLGORDE · ${state.done.length}/${ORDER.length} opleidingen gescand`, 512, 322);
+    const n = labels.length, cw = 188;
+    labels.forEach((lab, i) => {
       const x = 512 + (i - (n - 1) / 2) * cw;
-      rr(g, x - cw * 0.42, 92, cw * 0.84, 136, 14); g.fillStyle = 'rgba(255,255,255,.07)'; g.fill();
-      g.fillStyle = settled[i] ? '#ffffff' : (state.complete ? C.a : 'rgba(255,255,255,.35)');
-      g.fillText(ch, x, 164);
+      rr(g, x - 82, 362, 164, 120, 18); g.fillStyle = 'rgba(255,255,255,.07)'; g.fill();
+      g.font = '500 22px "JetBrains Mono", monospace'; g.fillStyle = 'rgba(255,255,255,.45)'; g.fillText(String(i + 1), x, 384);
+      g.font = `700 ${lab.length > 3 ? 46 : 54}px "JetBrains Mono", monospace`;
+      g.fillStyle = settled[i] ? '#ffffff' : (state.complete ? C.a : 'rgba(255,255,255,.3)');
+      g.fillText(lab, x, 436);
+      if (i < n - 1) { g.font = '700 34px "JetBrains Mono", monospace'; g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText('›', x + cw / 2, 422); }
     });
+    if (!state.complete) { g.font = '500 22px "JetBrains Mono", monospace'; g.fillStyle = 'rgba(255,255,255,.5)'; g.fillText('scan alle 5 banners om de volgorde te zien', 512, 518); }
     codeTex.needsUpdate = true;
   }
-  const secret = state.complete ? [...state.code] : ORDER.map(() => '•');
-  const reveal = { start: -1, settled: secret.map(() => !state.complete), last: 0 };
-  drawCode(secret, reveal.settled);
+  const reveal = { start: -1, settled: order.map(() => !state.complete), last: 0, digit: false };
+  drawCode(myDigit, order, reveal.settled);
 
   // Kalibratieraster (?calib)
   if (params.has('calib')) {
@@ -921,15 +935,15 @@ export async function start(cfg) {
     codePanel.visible = cOn > 0.001;
     codePanel.scale.set(cOn, cOn, 1);
     halo.material.opacity = (state.complete ? 0.85 : 0.35) * (0.8 + 0.2 * Math.sin(t * 2.4));
-    if (state.complete && T > 1.6) {
+    if (T > 1.6 && (state.complete ? reveal.settled.some((s) => !s) : false)) {
       if (reveal.start < 0) reveal.start = t;
-      if (t - reveal.last > 0.05 && reveal.settled.some((s) => !s)) {
+      if (t - reveal.last > 0.05) {
         reveal.last = t;
-        const shown = secret.map((ch, i) => {
-          if (t - reveal.start > 0.6 + i * 0.35) reveal.settled[i] = true;
-          return reveal.settled[i] ? ch : GLYPHS[(Math.random() * GLYPHS.length) | 0];
+        const shown = order.map((lab, i) => {
+          if (t - reveal.start > 0.8 + i * 0.4) reveal.settled[i] = true;
+          return reveal.settled[i] ? lab : [...lab].map(() => GLYPHS[(Math.random() * GLYPHS.length) | 0]).join('');
         });
-        drawCode(shown, reveal.settled);
+        drawCode(myDigit, shown, reveal.settled);
       }
     }
 
