@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="nl-BE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="ctrl-alt-find:pagina" content="printable">
+  <title>Afdrukken · {{TITEL}} · {{ID_UPPER}}</title>
+  <link rel="stylesheet" href="/opdrachten/assets/huisstijl.css">
+</head>
+<body>
+  <main class="noprint">
+    <a class="back" href="./">← Beheer</a>
+    <h1>Afdrukken<span aria-hidden="true">.</span></h1>
+    <p class="intro">Print op 100 % (“werkelijke grootte”), enkelzijdig.</p>
+    <p class="row"><button class="action inline" onclick="print()">Afdrukken</button></p>
+  </main>
+  <!-- BOUW: één <section class="sheet"> per A4-blad (QR-codes, kaartjes, markers…). -->
+  <section class="sheet">
+    <p class="station">{{ID_UPPER}} · Ctrl Alt Find</p>
+    <h2>{{TITEL}}</h2>
+  </section>
+</body>
+</html>

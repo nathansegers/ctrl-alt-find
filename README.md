@@ -21,6 +21,25 @@ Die volgorde staat licht versleuteld in `ORDER_HINT` in `general/banner/ar.js`; 
 browserconsole met `btoa(['ctai','mct','iot','sem','wdd'].reverse().join(','))`.
 De voortgang staat in `localStorage` van het toestel; `?reset` wist ze.
 
+## Opdrachten toevoegen
+
+Elke opdracht staat onder `opdrachten/<opleiding>/<id>/` en heeft altijd drie delen: een
+**beschrijving** (`index.html`), een **spel** (`spel/`) en een **beheerpagina met printables**
+(`beheer/`, enkel na admin-login). Alle pagina's gebruiken één huisstijl:
+`opdrachten/assets/huisstijl.css`.
+
+Met Claude Code doet de skill [`nieuwe-opdracht`](.claude/skills/nieuwe-opdracht/SKILL.md) het
+hele traject, van skelet tot pull request. Zonder Claude:
+
+```sh
+python3 tools/nieuwe-opdracht.py --opleiding mct --id mct4 --titel "…" --samenvatting "…" --code 1234
+python3 tools/check-opdrachten.py   # ook in GitHub Actions bij elke PR
+python3 tools/serve.py              # http://localhost:8741/opdrachten/
+```
+
+De repository is publiek: codes alleen als hash (`tools/opdracht-hash.py`). Uitrol en login:
+[deploy/OPDRACHTEN.md](deploy/OPDRACHTEN.md).
+
 ## Structuur
 
 | Pad | Wat |

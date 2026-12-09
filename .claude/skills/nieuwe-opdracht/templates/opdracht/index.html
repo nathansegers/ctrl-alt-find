@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="nl-BE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173c37">
+  <meta name="ctrl-alt-find:pagina" content="beschrijving">
+  <title>{{TITEL}} · {{ID_UPPER}}</title>
+  <link rel="stylesheet" href="/opdrachten/assets/huisstijl.css">
+</head>
+<body>
+  <main>
+    <header class="page-head">
+      <a class="back" href="../">← {{OPLEIDING_UPPER}}-opdrachten</a>
+      <p class="station">{{ID_UPPER}} <span aria-hidden="true">/</span> Beschrijving</p>
+      <h1>{{TITEL}}<span aria-hidden="true">.</span></h1>
+      <p class="intro">{{SAMENVATTING}}</p>
+      <ul class="facts" id="facts" aria-label="Praktisch"></ul>
+    </header>
+    <div class="board">
+      <section class="panel">
+        <h2>Wat jullie gaan doen</h2>
+        <!-- SCHRIJF: 3 tot 5 stappen vanuit het standpunt van het team, zonder de oplossing te verklappen. -->
+        <ol class="steps">
+          <li><span><b>Stap 1.</b> …</span></li>
+          <li><span><b>Stap 2.</b> …</span></li>
+          <li><span><b>Stap 3.</b> …</span></li>
+        </ol>
+        <a class="cta" href="spel/">Start de opdracht <span aria-hidden="true">→</span></a>
+      </section>
+      <section class="panel dark">
+        <h2>Achter de schermen</h2>
+        <!-- SCHRIJF: welke techniek zit erin en wat leer je ervan (2–4 zinnen, opleidingsniveau). -->
+        <p>…</p>
+        <details>
+          <summary>Wat heb je nodig?</summary>
+          <ul id="materiaal"></ul>
+        </details>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    import { manifest } from '/opdrachten/assets/opdracht.js';
+    const m = await manifest();
+    const facts = [`± ${m.duur_min} min`, `team ${m.teamgrootte}`];
+    if (m.login?.spel === 'howest') facts.push('Howest-login nodig');
+    document.querySelector('#facts').innerHTML = facts.map((f) => `<li>${f}</li>`).join('');
+    document.querySelector('#materiaal').innerHTML = m.materiaal.map((x) => `<li>${x}</li>`).join('');
+  </script>
+</body>
+</html>

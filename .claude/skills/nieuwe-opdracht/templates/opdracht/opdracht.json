@@ -1,0 +1,14 @@
+{
+  "id": "{{ID}}",
+  "opleiding": "{{OPLEIDING}}",
+  "titel": "{{TITEL}}",
+  "samenvatting": "{{SAMENVATTING}}",
+  "tint": "{{TINT}}",
+  "duur_min": 15,
+  "teamgrootte": "2–4",
+  "materiaal": ["gsm met camera"],
+  "login": { "spel": "geen", "beheer": "admin" },
+  "code": { "hash": "{{CODE_HASH}}", "beloning": "{{BELONING_B64}}" },
+  "printables": ["beheer/printables.html"],
+  "status": "concept"
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="nl-BE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173c37">
+  <meta name="robots" content="noindex">
+  <meta name="ctrl-alt-find:pagina" content="beheer">
+  <title>Beheer · {{TITEL}} · {{ID_UPPER}}</title>
+  <link rel="stylesheet" href="/opdrachten/assets/huisstijl.css">
+</head>
+<body>
+  <main>
+    <header class="page-head">
+      <a class="back" href="../">← Over deze opdracht</a>
+      <p class="station">{{ID_UPPER}} <span aria-hidden="true">/</span> Beheer</p>
+      <h1>Spelleiding<span aria-hidden="true">.</span></h1>
+      <p class="admin-bar"><span class="chip">admin</span><span id="who">Alleen voor de spelleiding, na aanmelden met een Howest-account.</span></p>
+    </header>
+    <div class="grid3">
+      <section class="panel">
+        <h2>Oplossing</h2>
+        <p>Code voor het eindslot: <span class="secret" id="code"></span></p>
+        <!-- SCHRIJF: de oplossing stap voor stap. De repo is publiek: zet geheime waarden in base64 in opdracht.json of hier in data-b64, niet leesbaar. -->
+        <p class="note" style="margin-top:12px">…</p>
+      </section>
+      <section class="panel">
+        <h2>Afdrukken</h2>
+        <ul class="printables" id="printables"></ul>
+      </section>
+      <section class="panel dark">
+        <h2>Tussen twee teams</h2>
+        <!-- SCHRIJF: wat moet je terugleggen of resetten? -->
+        <ul><li>Op de spelpagina: <b>Start voor het volgende team</b>.</li><li>…</li></ul>
+      </section>
+    </div>
+    <p class="row"><a class="ghost" href="../spel/">Spelpagina openen</a></p>
+  </main>
+  <script type="module">
+    import { manifest, unveil, whoami } from '/opdrachten/assets/opdracht.js';
+    const m = await manifest('../');
+    document.querySelector('#code').textContent = unveil(m.code.beloning);
+    document.querySelector('#printables').innerHTML = m.printables
+      .map((p) => `<li><a href="../${p}">${p.split('/').pop().replace('.html', '')} <span aria-hidden="true">→</span></a></li>`).join('');
+    const me = await whoami();
+    if (me) document.querySelector('#who').textContent = `Aangemeld als ${me}`;
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="nl-BE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173c37">
+  <meta name="ctrl-alt-find:pagina" content="spel">
+  <title>Spel · {{TITEL}} · {{ID_UPPER}}</title>
+  <link rel="stylesheet" href="/opdrachten/assets/huisstijl.css">
+  <script type="module" src="spel.js"></script>
+</head>
+<body>
+  <main>
+    <header class="page-head">
+      <a class="back" href="../">← Over deze opdracht</a>
+      <p class="station">{{ID_UPPER}} <span aria-hidden="true">/</span> Spel</p>
+      <h1>{{TITEL}}<span aria-hidden="true">.</span></h1>
+    </header>
+    <div class="board">
+      <section class="panel" aria-label="Opdracht">
+        <!-- BOUW: het eigenlijke spel (camera, puzzel, aanwijzingen…). Gebruik de klassen uit huisstijl.css. -->
+        <p class="note">Hier komt het spel.</p>
+      </section>
+      <section class="panel dark" aria-labelledby="code-title">
+        <h2 id="code-title">De code</h2>
+        <div id="puzzle">
+          <form class="code-form" id="code-form" novalidate>
+            <label for="code">Jullie antwoord</label>
+            <input class="code" id="code" autocomplete="off" spellcheck="false" maxlength="16" placeholder="····">
+            <button class="action" type="submit">Controleer <span aria-hidden="true">→</span></button>
+            <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+        <section class="done" id="done" hidden aria-labelledby="done-title">
+          <h3 id="done-title" tabindex="-1">Opgelost!</h3>
+          <p>Jullie {{ID_UPPER}}-code:</p>
+          <p class="reveal" id="reveal"></p>
+          <button type="button" class="ghost" id="reset">Start voor het volgende team</button>
+        </section>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

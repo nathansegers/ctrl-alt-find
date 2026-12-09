@@ -1,0 +1,24 @@
+name: opdrachten
+
+on:
+  pull_request:
+    paths: ["opdrachten/**", "tools/**", ".claude/skills/nieuwe-opdracht/**", ".github/workflows/opdrachten.yml"]
+  push:
+    branches: [main]
+    paths: ["opdrachten/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  controle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Beschrijving, spel, beheer en huisstijl
+        run: python3 tools/check-opdrachten.py
+      - name: Loginregels genereren
+        run: python3 tools/login-routes.py
